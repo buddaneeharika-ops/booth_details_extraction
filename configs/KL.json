@@ -1,0 +1,33 @@
+{
+  "state_abb": "KL",
+  "state_name": "Kerala",
+  "language": "ml",
+  "dual_language": true,
+  "regional_suffix": "_malayalam",
+  "ocr_engine": "indra_ocr",
+  "s3_image_prefix": "kerala/images/firstpage/{ac}/",
+  "s3_pdf_prefix": "kerala/pdfs/{ac}/",
+  "image_filename_regex": "S11A(\\d+)P(\\d+)\\.jpg$",
+  "ac_range": [1, 140],
+  "location_fields": [
+    "Main City/Village",
+    "Ward No",
+    "Post Office",
+    "Police Station",
+    "Panchayat",
+    "Block",
+    "Taluka",
+    "District",
+    "PIN Code"
+  ],
+  "mandatory_location_fields": [
+    "Main City/Village",
+    "District",
+    "PIN Code"
+  ],
+  "eroll_params_path": "../KL/kerala_eroll_params.csv",
+  "use_gemini_cleaning": true,
+  "gemini_model": "gemini-2.5-flash-lite",
+  "max_budget_usd": 1.40,
+  "include_sqlite": false
+}

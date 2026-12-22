@@ -1,0 +1,32 @@
+{
+  "state_abb": "PB",
+  "state_name": "Punjab",
+  "language": "pa",
+  "dual_language": true,
+  "regional_suffix": "_punjabi",
+  "ocr_engine": "indra_ocr",
+  "s3_image_prefix": "punjab/images/firstpage/{ac}/",
+  "s3_pdf_prefix": "punjab/pdfs/{ac}/",
+  "image_filename_regex": "S19A(\\d+)P(\\d+)\\.jpg$",
+  "ac_range": [1, 117],
+  "location_fields": [
+    "Main City/Village",
+    "Ward No",
+    "Post Office",
+    "Police Station",
+    "Panchayat",
+    "Block",
+    "Tehsil",
+    "District",
+    "PIN Code"
+  ],
+  "mandatory_location_fields": [
+    "Main City/Village",
+    "District",
+    "PIN Code"
+  ],
+  "eroll_params_path": "",
+  "use_gemini_cleaning": true,
+  "gemini_model": "gemini-2.5-flash-lite",
+  "include_sqlite": false
+}

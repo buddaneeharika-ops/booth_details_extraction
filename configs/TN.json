@@ -1,0 +1,31 @@
+{
+  "state_abb": "TN",
+  "state_name": "Tamil Nadu",
+  "language": "en",
+  "dual_language": false,
+  "regional_suffix": "",
+  "ocr_engine": "indra_ocr",
+  "s3_image_prefix": "tamilnadu/images/firstpage/{ac}/",
+  "s3_pdf_prefix": "tamilnadu/pdfs/{ac}/",
+  "image_filename_regex": "S22A(\\d+)P(\\d+)\\.jpg$",
+  "ac_range": [1, 234],
+  "location_fields": [
+    "Main Town or Village",
+    "Ward No.",
+    "Post Office",
+    "Police Station",
+    "Block",
+    "Subdivision",
+    "District",
+    "PIN Code"
+  ],
+  "mandatory_location_fields": [
+    "Main Town or Village",
+    "District",
+    "PIN Code"
+  ],
+  "eroll_params_path": "",
+  "use_gemini_cleaning": false,
+  "gemini_model": "gemini-2.5-flash-lite",
+  "include_sqlite": false
+}

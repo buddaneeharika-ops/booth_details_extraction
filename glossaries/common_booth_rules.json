@@ -1,0 +1,17 @@
+{
+  "description": "Shared booth-domain formatting and artifact cleanup rules (independent of voter transliteration lookups).",
+  "strip_leading_trailing_chars": " :.-_–•।",
+  "cross_column_leak_values": ["AREA", "WARD", "SECTION", "PART", "NO."],
+  "artifact_patterns": [
+    "Na0",
+    "A~N",
+    "~N",
+    "^\\s*[?!◦•]+\\s*"
+  ],
+  "prompt_rules": [
+    "Never translate place, village, or locality names into English nouns like Village or Hamlet; transliterate them phonetically (e.g., Gram, Gaon, Majra, Pura, Tola, Nagar).",
+    "Preserve Kramank / Karam if printed, or standardize institutional abbreviations cleanly as specified in the language loanword glossary.",
+    "Fix OCR character shifts, dropped matras/vowel marks, space-splits, and clipped words using the AC context and official ECI part names.",
+    "Never return regional Indic Unicode script inside English output fields."
+  ]
+}

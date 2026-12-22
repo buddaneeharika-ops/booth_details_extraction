@@ -1,0 +1,33 @@
+{
+  "state_abb": "OD",
+  "state_name": "Odisha",
+  "language": "or",
+  "dual_language": false,
+  "regional_suffix": "",
+  "ocr_engine": "indra_ocr",
+  "s3_image_prefix": "odisha/images/firstpage/{ac}/",
+  "s3_pdf_prefix": "odisha/pdfs/{ac}/",
+  "image_filename_regex": "S18A(\\d+)P(\\d+)\\.jpg$",
+  "ac_range": [1, 147],
+  "location_fields": [
+    "Main City/Village",
+    "Ward No",
+    "Post Office",
+    "Police Station",
+    "Panchayat",
+    "Block",
+    "Tehsil",
+    "Subdivision",
+    "District",
+    "PIN Code"
+  ],
+  "mandatory_location_fields": [
+    "Main City/Village",
+    "District",
+    "PIN Code"
+  ],
+  "eroll_params_path": "",
+  "use_gemini_cleaning": true,
+  "gemini_model": "gemini-2.5-flash-lite",
+  "include_sqlite": false
+}

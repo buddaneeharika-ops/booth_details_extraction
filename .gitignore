@@ -1,0 +1,25 @@
+# Outputs & runtime caches
+output/
+images/
+lookups/*.json
+!lookups/.gitkeep
+
+# Secrets & environment
+.env
+*.pem
+*.key
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Generated deliverables (if placed at root)
+*.csv
+*.xlsx
+*.db
+*.sqlite
+*.log

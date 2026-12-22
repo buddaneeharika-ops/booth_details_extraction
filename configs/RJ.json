@@ -1,0 +1,31 @@
+{
+  "state_abb": "RJ",
+  "state_name": "Rajasthan",
+  "language": "hi",
+  "dual_language": true,
+  "regional_suffix": "_hindi",
+  "ocr_engine": "indra_ocr",
+  "s3_image_prefix": "rajasthan/images/firstpage/{ac}/",
+  "s3_pdf_prefix": "rajasthan/pdfs/{ac}/",
+  "image_filename_regex": "S20A(\\d+)P(\\d+)\\.jpg$",
+  "ac_range": [1, 200],
+  "location_fields": [
+    "Main Town or Village",
+    "Ward",
+    "Post Office",
+    "Police Station",
+    "Panchayat",
+    "Tehsil",
+    "District",
+    "PIN Code"
+  ],
+  "mandatory_location_fields": [
+    "District",
+    "PIN Code"
+  ],
+  "eroll_params_path": "../RJ/rajasthan_eroll_params_sir_final.csv",
+  "use_gemini_cleaning": false,
+  "gemini_model": "gemini-2.5-flash-lite",
+  "max_budget_usd": 0.0,
+  "include_sqlite": false
+}

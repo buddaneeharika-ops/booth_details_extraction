@@ -1,0 +1,33 @@
+{
+  "state_abb": "WB",
+  "state_name": "West Bengal",
+  "language": "bn",
+  "dual_language": true,
+  "regional_suffix": "_bengali",
+  "ocr_engine": "indra_ocr",
+  "s3_image_prefix": "west_bengal/images/firstpage/{ac}/",
+  "s3_pdf_prefix": "west_bengal/pdfs/{ac}/",
+  "image_filename_regex": "S25A(\\d+)P(\\d+)\\.jpg$",
+  "ac_range": [1, 294],
+  "location_fields": [
+    "Main Town or Village",
+    "Ward",
+    "Police Station",
+    "Panchayat",
+    "Block",
+    "Subdivision",
+    "District",
+    "PIN Code"
+  ],
+  "mandatory_location_fields": [
+    "District",
+    "PIN Code"
+  ],
+  "english_only_acs": [115, 116, 149, 153, 154, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 224],
+  "devanagari_regional_acs": [22, 23, 24],
+  "eroll_params_path": "../WB/west_bengal_eroll_params.csv",
+  "use_gemini_cleaning": true,
+  "gemini_model": "gemini-2.5-flash-lite",
+  "max_budget_usd": 1.50,
+  "include_sqlite": false
+}
