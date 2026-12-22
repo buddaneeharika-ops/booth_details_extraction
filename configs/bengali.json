@@ -1,0 +1,30 @@
+{
+  "state_abb": "BN",
+  "state_name": "Bengali Roll",
+  "language": "bn",
+  "dual_language": true,
+  "regional_suffix": "_bengali",
+  "ocr_engine": "indra_ocr",
+  "s3_image_prefix": "<roll_folder>/images/firstpage/{ac}/",
+  "s3_pdf_prefix": "<roll_folder>/pdfs/{ac}/",
+  "image_filename_regex": "A(\\d+)P(\\d+)\\.jpg$",
+  "ac_range": [1, 100],
+  "location_fields": [
+    "Main Town or Village",
+    "Ward No.",
+    "Post Office",
+    "Police Station",
+    "Block",
+    "Subdivision",
+    "District",
+    "PIN Code"
+  ],
+  "mandatory_location_fields": [
+    "District",
+    "PIN Code"
+  ],
+  "eroll_params_path": "",
+  "use_gemini_cleaning": true,
+  "gemini_model": "gemini-2.5-flash-lite",
+  "include_sqlite": false
+}

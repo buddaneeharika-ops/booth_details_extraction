@@ -1,33 +1,29 @@
 {
-  "state_abb": "KL",
-  "state_name": "Kerala",
+  "state_abb": "ML",
+  "state_name": "Malayalam Roll",
   "language": "ml",
   "dual_language": true,
   "regional_suffix": "_malayalam",
   "ocr_engine": "indra_ocr",
-  "s3_image_prefix": "kerala/images/firstpage/{ac}/",
-  "s3_pdf_prefix": "kerala/pdfs/{ac}/",
-  "image_filename_regex": "S11A(\\d+)P(\\d+)\\.jpg$",
-  "ac_range": [1, 140],
+  "s3_image_prefix": "<roll_folder>/images/firstpage/{ac}/",
+  "s3_pdf_prefix": "<roll_folder>/pdfs/{ac}/",
+  "image_filename_regex": "A(\\d+)P(\\d+)\\.jpg$",
+  "ac_range": [1, 100],
   "location_fields": [
     "Main City/Village",
-    "Ward No",
+    "Ward No.",
     "Post Office",
     "Police Station",
-    "Panchayat",
-    "Block",
-    "Taluka",
+    "Taluk",
     "District",
     "PIN Code"
   ],
   "mandatory_location_fields": [
-    "Main City/Village",
     "District",
     "PIN Code"
   ],
-  "eroll_params_path": "../KL/kerala_eroll_params.csv",
+  "eroll_params_path": "",
   "use_gemini_cleaning": true,
   "gemini_model": "gemini-2.5-flash-lite",
-  "max_budget_usd": 1.40,
   "include_sqlite": false
 }

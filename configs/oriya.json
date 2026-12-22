@@ -1,14 +1,14 @@
 {
-  "state_abb": "TN",
-  "state_name": "Tamil Nadu",
-  "language": "en",
-  "dual_language": false,
-  "regional_suffix": "",
+  "state_abb": "OR",
+  "state_name": "Oriya Roll",
+  "language": "or",
+  "dual_language": true,
+  "regional_suffix": "_oriya",
   "ocr_engine": "indra_ocr",
-  "s3_image_prefix": "tamilnadu/images/firstpage/{ac}/",
-  "s3_pdf_prefix": "tamilnadu/pdfs/{ac}/",
-  "image_filename_regex": "S22A(\\d+)P(\\d+)\\.jpg$",
-  "ac_range": [1, 234],
+  "s3_image_prefix": "<roll_folder>/images/firstpage/{ac}/",
+  "s3_pdf_prefix": "<roll_folder>/pdfs/{ac}/",
+  "image_filename_regex": "A(\\d+)P(\\d+)\\.jpg$",
+  "ac_range": [1, 100],
   "location_fields": [
     "Main Town or Village",
     "Ward No.",
@@ -20,12 +20,11 @@
     "PIN Code"
   ],
   "mandatory_location_fields": [
-    "Main Town or Village",
     "District",
     "PIN Code"
   ],
   "eroll_params_path": "",
-  "use_gemini_cleaning": false,
+  "use_gemini_cleaning": true,
   "gemini_model": "gemini-2.5-flash-lite",
   "include_sqlite": false
 }
