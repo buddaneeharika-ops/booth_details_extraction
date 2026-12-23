@@ -234,6 +234,8 @@ def run_qa_gate(rows: List[Dict], cfg: StateConfig) -> Dict:
             flags.append({"ac_no": ac, "part_no": part, "check": "HEADER_MISSING", "detail": "Missing PC number or PC name"})
         if not str(r.get("Assembly Constituency Name") or "").strip():
             flags.append({"ac_no": ac, "part_no": part, "check": "HEADER_MISSING", "detail": "Missing AC name"})
+        if not str(r.get("Date of Publication") or "").strip():
+            flags.append({"ac_no": ac, "part_no": part, "check": "BLANK_DATE_OF_PUBLICATION", "detail": "Date of Publication is empty"})
 
         # 1 & 2. Demographics math + Total > 0 + small serial ending
         try:

@@ -82,7 +82,7 @@ async def insert_booth_polling_station_batch(conn, records):
                 voter_serial_number_starting = EXCLUDED.voter_serial_number_starting,
                 voter_serial_number_ending = EXCLUDED.voter_serial_number_ending,
                 issuing_authority = EXCLUDED.issuing_authority,
-                location_type = EXCLUDED.location_type
+                location_type = COALESCE(EXCLUDED.location_type, booth_metadata_polling_station.location_type)
             """,
             records,
         )

@@ -115,7 +115,7 @@ def rebuild_excel_from_csv(cfg: StateConfig) -> int:
             ])
 
             ws3.append([
-                ac_no, part_no, int(r.get("Year of Revision") or 2026),
+                ac_no, part_no, int(r.get("Year of Revision") or 0),
                 r.get("Qualifying Date", ""), r.get("Type of Revision", ""),
                 r.get("Identification of Electoral Roll", ""),
                 r.get("Special Status of Polling Station", ""),

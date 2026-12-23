@@ -295,18 +295,6 @@ def extract_demog_from_boxes(num_boxes: List[Dict], el_lines: Optional[List[Dict
             elif 1950 <= cx < 2450:
                 total = val
 
-    if total > 0 and (male + female + tg != total):
-        if tg == 0 and 0 <= total - (male + female) <= 15:
-            tg = total - (male + female)
-        elif male == 0 and 0 <= total - (female + tg) <= total:
-            male = total - (female + tg)
-        elif female == 0 and 0 <= total - (male + tg) <= total:
-            female = total - (male + tg)
-    elif total == 0 and (male + female + tg > 0):
-        total = male + female + tg
-
-    if serial_end == 0 and total > 0:
-        serial_end = total
     return serial_start, serial_end, male, female, tg, total
 
 
@@ -526,8 +514,8 @@ def parse_cropped_merged_page(
     hdr_lines = [l for l in lines if l["panel"] == "HEADER" or l["cy"] < body_top_y + 10]
     ac_no, ac_name, part_no = ac_hint, "", part_hint
     pc_no, pc_name = 0, ""
-    rev_year, qual_date, pub_date = "2026", "01-01-2026", ""
-    rev_type = "Special Intensive Revision 2026"
+    rev_year, qual_date, pub_date = "", "", ""
+    rev_type = ""
     roll_id = ""
 
     for i, l in enumerate(hdr_lines):
@@ -556,6 +544,11 @@ def parse_cropped_merged_page(
             m = re.search(r"(\d+)", t_num)
             if m and part_hint <= 0:
                 part_no = int(m.group(1))
+        elif re.search(r"Year\s*of\s*Revision|पुनरीक्षण\s*का\s*वर्ष|সংশোধনের\s*বছর|പട്ടികപുതുക്കൽ\s*വർഷം", t, re.I):
+            for l2 in hdr_lines:
+                d_txt = normalize_digits(l2["text"])
+                if l2["cx"] < 0.48 * w and abs(l2["cy"] - l["cy"]) < 28 and re.search(r"\b(?:19|20)\d{2}\b", d_txt):
+                    rev_year = re.search(r"\b(?:19|20)\d{2}\b", d_txt).group(0)
         elif re.search(r"Qualifying\s*Date|अर्हता\s*तिथि|ভিত্তি\s*তারিখ|योग्यता\s*मिति|യോഗ്യതാ\s*നിർണ്ണയ", t, re.I):
             for l2 in hdr_lines:
                 d_txt = normalize_digits(l2["text"])
@@ -564,10 +557,14 @@ def parse_cropped_merged_page(
         elif re.search(r"Type\s*of\s*Revision|पुनरीक्षण\s*का\s*स्वरूप|সংশোধনের\s*প্রকৃতি|पुन[:ः]?\s*निरी?र?क्षण\s*पद्धति|പട്ടികപുതുക്കലിന്റെ\s*സ്വഭാവം", t, re.I):
             vals = [normalize_digits(l2["text"]) for l2 in hdr_lines if abs(l2["cy"] - l["cy"]) < 28 and 0.16 * w < l2["cx"] < 0.45 * w and l2["text"] != t]
             raw_rt = " ".join(vals).strip()
+            yr_m = re.search(r"\b(?:19|20)\d{2}\b", raw_rt)
+            yr_lbl = yr_m.group(0) if yr_m else (rev_year or "")
             if "Continuous" in raw_rt or "ধারাবাহিক" in raw_rt or "धारावाहिक" in raw_rt:
-                rev_type = "Continuous Updation 2026"
+                rev_type = f"Continuous Updation {yr_lbl}".strip()
             elif "Special Intensive" in raw_rt or "বিশেষ নিবিড়" in raw_rt or "विशेष गहन" in raw_rt or "പരിഷ്ക്കരണം" in raw_rt:
-                rev_type = "Special Intensive Revision 2026"
+                rev_type = f"Special Intensive Revision {yr_lbl}".strip()
+            elif raw_rt:
+                rev_type = raw_rt
         elif re.search(r"Date\s*of\s*Publication|Date\s*of\s*Updation|प्रकाशन\s*की\s*तिथि|প্রকাশনার\s*তারিখ|प्रका[शस][नण]\s*मिति|പ്രസിദ്ധീകരിച്ച\s*തീയതി", t, re.I):
             for l2 in hdr_lines:
                 d_txt = normalize_digits(l2["text"])
@@ -596,7 +593,7 @@ def parse_cropped_merged_page(
         else:
             roll_id = raw_roll
     else:
-        roll_id = "Integrated Electoral Roll 2026"
+        roll_id = ""
 
     # 3. DYNAMIC SECTION 3 & 4 HEADERS FIRST (so Location Box & Sections NEVER cross into Section 3!)
     ps_headers = [l for l in lines if PS_HDR_RE.search(normalize_digits(l["text"]))]

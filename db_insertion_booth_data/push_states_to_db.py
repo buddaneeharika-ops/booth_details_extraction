@@ -72,46 +72,53 @@ async def push_single_state(conn: asyncpg.Connection, db_cfg: dict, state_abb: s
             f"{state_abb} sheet row mismatch: meta={expected}, admin={len(admin_df)}, ps={len(ps_df)}"
         )
 
-    c_meta = await booth_details.process_booth_data(
-        meta_df, db_cfg, batch_size=2000, default_state=state_abb, conn=conn
-    )
-    c_admin = await booth_metadata_admin.run_for_excel(
-        xlsx_path, default_state=state_abb, conn=conn, df=admin_df
-    )
-    c_ps = await booth_metadata_polling_station.run_for_excel(
-        xlsx_path, default_state=state_abb, conn=conn, df=ps_df
-    )
+    async with conn.transaction():
+        c_meta = await booth_details.process_booth_data(
+            meta_df, db_cfg, batch_size=2000, default_state=state_abb, conn=conn
+        )
+        c_admin = await booth_metadata_admin.run_for_excel(
+            xlsx_path, default_state=state_abb, conn=conn, df=admin_df
+        )
+        c_ps = await booth_metadata_polling_station.run_for_excel(
+            xlsx_path, default_state=state_abb, conn=conn, df=ps_df
+        )
 
-    pub_dates = sorted({d for d in meta_df["date_of_publication"].dropna()})
-    verify = await conn.fetchrow(
-        """
-        SELECT COUNT(*) AS meta_cnt,
-               COUNT(a.el_booth_id) AS admin_cnt,
-               COUNT(p.el_booth_id) AS ps_cnt
-        FROM booth_metadata m
-        LEFT JOIN booth_metadata_admin a ON m.el_booth_id = a.el_booth_id
-        LEFT JOIN booth_metadata_polling_station p ON m.el_booth_id = p.el_booth_id
-        WHERE m.state_abb = $1 AND m.date_of_publication = ANY($2::date[])
-        """,
-        state_abb,
-        pub_dates,
-    )
-    elapsed = time.time() - t0
-    print(
-        f"✅ VERIFIED {state_abb} in {elapsed:.1f}s: "
-        f"inserted=({c_meta}, {c_admin}, {c_ps}) | DB=({verify['meta_cnt']}, {verify['admin_cnt']}, {verify['ps_cnt']})"
-    )
-    if not (verify["meta_cnt"] == verify["admin_cnt"] == verify["ps_cnt"] == expected):
-        raise RuntimeError(f"DB verification mismatch for {state_abb}: expected {expected}, got {dict(verify)}")
+        pub_dates = sorted({d for d in meta_df["date_of_publication"].dropna()})
+        verify = await conn.fetchrow(
+            """
+            SELECT COUNT(*) AS meta_cnt,
+                   COUNT(a.el_booth_id) AS admin_cnt,
+                   COUNT(p.el_booth_id) AS ps_cnt
+            FROM booth_metadata m
+            LEFT JOIN booth_metadata_admin a ON m.el_booth_id = a.el_booth_id
+            LEFT JOIN booth_metadata_polling_station p ON m.el_booth_id = p.el_booth_id
+            WHERE m.state_abb = $1 AND m.date_of_publication = ANY($2::date[])
+            """,
+            state_abb,
+            pub_dates,
+        )
+        elapsed = time.time() - t0
+        print(
+            f"✅ VERIFIED {state_abb} in {elapsed:.1f}s: "
+            f"inserted=({c_meta}, {c_admin}, {c_ps}) | DB=({verify['meta_cnt']}, {verify['admin_cnt']}, {verify['ps_cnt']})"
+        )
+        if not (verify["meta_cnt"] == verify["admin_cnt"] == verify["ps_cnt"] == expected):
+            raise RuntimeError(f"DB verification mismatch for {state_abb}: expected {expected}, got {dict(verify)}")
 
 
-async def main(selected_states: List[str]):
+async def main(selected_states: List[str], xlsx_override: str = ""):
     db_cfg = load_db_config()
-    targets = [
-        (st, os.path.join(BASE_DIR, rel))
-        for st, rel in POST_SIR_2026_WORKBOOKS
-        if not selected_states or st in selected_states
-    ]
+    if xlsx_override:
+        if len(selected_states) != 1:
+            raise ValueError("--xlsx requires exactly one state code via --states <ST>")
+        targets = [(selected_states[0], os.path.abspath(xlsx_override))]
+    else:
+        targets = []
+        for st in selected_states:
+            p = os.path.join(BASE_DIR, "output", st, f"{st}_Booth_Details_DB.xlsx")
+            if not os.path.exists(p):
+                p = os.path.join(BASE_DIR, st, f"{st}_Booth_Details_DB.xlsx")
+            targets.append((st, p))
     for st, path in targets:
         conn = await asyncpg.connect(**db_cfg)
         try:
@@ -121,12 +128,17 @@ async def main(selected_states: List[str]):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Push Post-SIR 2026 Excel workbooks to PostgreSQL.")
+    parser = argparse.ArgumentParser(description="Push Booth Details Excel workbooks to PostgreSQL.")
     parser.add_argument(
         "--states",
-        nargs="*",
-        default=[],
-        help="Optional state codes (e.g. LD AN CG GA KA KL OR PB PY TN UK). Defaults to all 11.",
+        nargs="+",
+        required=True,
+        help="State codes (e.g. RJ WB KL MP)",
+    )
+    parser.add_argument(
+        "--xlsx",
+        default="",
+        help="Optional explicit path to *_Booth_Details_DB.xlsx (for a single state)",
     )
     args = parser.parse_args()
-    asyncio.run(main([s.upper() for s in args.states]))
+    asyncio.run(main([s.upper() for s in args.states], xlsx_override=args.xlsx))

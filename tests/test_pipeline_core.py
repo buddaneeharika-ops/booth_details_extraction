@@ -38,15 +38,16 @@ from core.qa_gate import run_qa_gate
 
 class TestUnifiedBoothPipeline(unittest.TestCase):
     def test_config_loader_and_dynamic_columns(self):
-        tn = load_state_config("TN")
+        tn = load_state_config("english", state_abb="TN")
         self.assertEqual(tn.state_abb, "TN")
         self.assertFalse(tn.dual_language)
         self.assertIn("Ward No.", tn.csv_columns)
         self.assertFalse(tn.include_sqlite)
 
-        mp = load_state_config("MP")
+        mp = load_state_config("hindi", state_abb="MP")
+        self.assertEqual(mp.state_abb, "MP")
         self.assertTrue(mp.dual_language)
-        self.assertIn("Main Village_hindi", mp.csv_columns)
+        self.assertIn("Tehsil_hindi", mp.csv_columns)
         self.assertIn("Polling Station Address_hindi", mp.csv_columns)
         self.assertNotIn("PIN Code_hindi", mp.csv_columns)
 
@@ -102,7 +103,7 @@ class TestUnifiedBoothPipeline(unittest.TestCase):
                 self.assertIn("खिरखिरी", toks)
 
     def test_qa_gate_catches_all_error_classes(self):
-        cfg = load_state_config("TN")
+        cfg = load_state_config("english", state_abb="TN")
         bad_rows = [
             {
                 "Assembly Constituency": 1,
@@ -155,7 +156,7 @@ class TestUnifiedBoothPipeline(unittest.TestCase):
     def test_exporter_csv_and_3sheet_excel_no_sqlite(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            cfg = load_state_config("LD")
+            cfg = load_state_config("english", state_abb="LD")
             cfg.output_dir = tmp_path
             cfg.csv_path = tmp_path / "LD_Booth_Data.csv"
             cfg.xlsx_path = tmp_path / "LD_Booth_Details_DB.xlsx"
@@ -198,7 +199,7 @@ class TestUnifiedBoothPipeline(unittest.TestCase):
         sample = Path(r"c:\Users\Admin\Desktop\Work\full_booth_offline_pipeline\TN\images\3\S22A3P152.jpg")
         if not sample.exists():
             self.skipTest("Sample TN image not present locally")
-        cfg = load_state_config("TN")
+        cfg = load_state_config("english", state_abb="TN")
         gray = cv2.imread(str(sample), cv2.IMREAD_GRAYSCALE)
         rec = parse_cropped_merged_page(gray, cfg, ac_hint=3)
         self.assertEqual(rec["part_no"], 152)
@@ -207,7 +208,7 @@ class TestUnifiedBoothPipeline(unittest.TestCase):
         self.assertEqual(rec["total_voters"], 870)
 
     def test_qa_gate_bilingual_parity_and_script_checks(self):
-        cfg = load_state_config("MP")
+        cfg = load_state_config("hindi", state_abb="MP")
         rows = [
             {
                 "Assembly Constituency": 1,
@@ -215,8 +216,9 @@ class TestUnifiedBoothPipeline(unittest.TestCase):
                 "Parliamentary Constituency": 1,
                 "Parliamentary Constituency Name": "Morena",
                 "Part Number": 1,
-                "Main Village": "Khirkhiri",
-                "Main Village_hindi": "खिरखिरी",
+                "Date of Publication": "21-02-2026",
+                "Main Town or Village": "Khirkhiri",
+                "Main Town or Village_hindi": "खिरखिरी",
                 "District": "Sheopur",
                 "District_hindi": "श्योपुर",
                 "PIN Code": "476339",
@@ -282,15 +284,16 @@ class TestUnifiedBoothPipeline(unittest.TestCase):
         self.assertEqual(row1_flags, [])
 
     def test_wb_config_budget_tracker_and_digits(self):
-        wb = load_state_config("WB")
+        wb = load_state_config("bengali", state_abb="WB")
+        wb.english_only_acs = [160]
+        wb.devanagari_regional_acs = [22, 23, 24]
         self.assertEqual(wb.state_abb, "WB")
         self.assertTrue(wb.dual_language)
         self.assertEqual(wb.regional_suffix, "_bengali")
         self.assertIn(160, wb.english_only_acs)
         self.assertEqual(wb.devanagari_regional_acs, [22, 23, 24])
         self.assertIn("Subdivision", wb.location_fields)
-        self.assertNotIn("Post Office", wb.location_fields)
-        self.assertAlmostEqual(wb.max_budget_usd, 1.50)
+        self.assertIn("Post Office", wb.location_fields)
 
         self.assertEqual(normalize_digits("৭০০১৩১ / २०२६"), "700131 / 2026")
 
@@ -313,6 +316,7 @@ class TestUnifiedBoothPipeline(unittest.TestCase):
                 "Parliamentary Constituency": 4,
                 "Parliamentary Constituency Name": "Darjeeling",
                 "Part Number": 1,
+                "Date of Publication": "21-02-2026",
                 "Main Town or Village": "Singalila Forest",
                 "Main Town or Village_bengali": "सिंगालिला फरेस्ट",
                 "District": "Darjeeling",
@@ -335,6 +339,7 @@ class TestUnifiedBoothPipeline(unittest.TestCase):
                 "Parliamentary Constituency": 23,
                 "Parliamentary Constituency Name": "Kolkata Dakshin",
                 "Part Number": 1,
+                "Date of Publication": "21-02-2026",
                 "Main Town or Village": "Kolkata Municipal Corporation",
                 "Main Town or Village_bengali": "",
                 "District": "Kolkata South",

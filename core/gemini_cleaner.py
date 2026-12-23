@@ -355,16 +355,17 @@ def call_gemini_text_json(
             ],
         }
     else:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        headers = {"Content-Type": "application/json", "Connection": "close"}
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        headers = {"Content-Type": "application/json", "Connection": "close", "x-goog-api-key": api_key}
         payload = {
             "system_instruction": {"parts": [{"text": system_instruction}]},
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0.0, "maxOutputTokens": 4096, "responseMimeType": "application/json"},
         }
 
-    req_timeout = (10, 20)
-    hard_limit = 35.0
+    hard_limit = float(timeout or 35.0)
+    req_timeout = (10, max(20, int(hard_limit)))
+    provider_label = "OpenRouter" if is_openrouter else "Gemini"
     for attempt in range(4):
         resp = None
         try:
@@ -375,7 +376,7 @@ def call_gemini_text_json(
                 if ch:
                     chunks.append(ch)
                 if time.monotonic() - t_req > hard_limit:
-                    raise TimeoutError(f"OpenRouter wall-clock limit exceeded ({hard_limit:.0f}s)")
+                    raise TimeoutError(f"{provider_label} wall-clock limit exceeded ({hard_limit:.0f}s)")
             resp._content = b"".join(chunks)
             if resp.status_code == 200:
                 data = resp.json()
@@ -963,17 +964,28 @@ def finalize_ac_records(
             if ep_core and _eroll_param_matches_cover(ep_core, ocr_core, ref_reg, eff_lang):
                 final_ps_en = f"{pno} - {ep_core}"
 
+        prev_hdr = getattr(finalize_ac_records, "_prev_hdr", {})
+        hdr_vals = {}
+        for hk in ("year_of_revision", "qualifying_date", "type_of_revision", "date_of_publication", "identification_of_roll"):
+            v = str(r.get(hk) or "").strip()
+            if v:
+                prev_hdr[hk] = v
+            else:
+                v = prev_hdr.get(hk, "")
+            hdr_vals[hk] = v
+        finalize_ac_records._prev_hdr = prev_hdr
+
         row: Dict = {
             "Parliamentary Constituency": r.get("pc_no", 0),
             "Parliamentary Constituency Name": _to_en(pc_name_reg, em.get("pc_name", "")),
             "Assembly Constituency": ac_cur,
             "Assembly Constituency Name": _to_en(ac_name_reg, em.get("ac_name", "")),
             "Part Number": pno,
-            "Year of Revision": r.get("year_of_revision", "2026"),
-            "Qualifying Date": r.get("qualifying_date", "01-01-2026"),
-            "Type of Revision": r.get("type_of_revision", "Special Intensive Revision 2026"),
-            "Date of Publication": r.get("date_of_publication", ""),
-            "Identification of Electoral Roll": r.get("identification_of_roll", ""),
+            "Year of Revision": hdr_vals["year_of_revision"],
+            "Qualifying Date": hdr_vals["qualifying_date"],
+            "Type of Revision": hdr_vals["type_of_revision"],
+            "Date of Publication": hdr_vals["date_of_publication"],
+            "Identification of Electoral Roll": hdr_vals["identification_of_roll"],
             "Sections/Wards Covered in this Part": _to_en(sec_reg, em.get("sections", "")),
             "Polling Station Name": final_ps_en,
             "Polling Station Address": _to_en(ps_addr_reg, em.get("ps_address", "")),

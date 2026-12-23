@@ -79,8 +79,8 @@ async def insert_booth_admin_batch(conn, records):
                 post_office = EXCLUDED.post_office,
                 police_station = EXCLUDED.police_station,
                 ward_no = EXCLUDED.ward_no,
-                booth_latitude = EXCLUDED.booth_latitude,
-                booth_longitude = EXCLUDED.booth_longitude,
+                booth_latitude = COALESCE(EXCLUDED.booth_latitude, booth_metadata_admin.booth_latitude),
+                booth_longitude = COALESCE(EXCLUDED.booth_longitude, booth_metadata_admin.booth_longitude),
                 pincode = EXCLUDED.pincode
             """,
             records,

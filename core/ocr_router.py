@@ -177,13 +177,23 @@ def _run_tesseract(gray: np.ndarray, language: str) -> List[Dict]:
 def run_ocr(gray: np.ndarray, language: str = "en", engine_override: str = "auto") -> List[Dict]:
     """Run routed OCR engine on grayscale image, falling back cleanly if empty."""
     engine = select_ocr_engine(language, engine_override)
+    lines: List[Dict] = []
     if engine == "indra_ocr":
-        return _run_indra(gray)
-    if engine == "easyocr":
-        return _run_easyocr(gray, language)
-    if engine == "tesseract":
-        return _run_tesseract(gray, language)
-    raise ValueError(f"Unsupported OCR engine: {engine}")
+        lines = _run_indra(gray)
+    elif engine == "easyocr":
+        lines = _run_easyocr(gray, language)
+    elif engine == "tesseract":
+        lines = _run_tesseract(gray, language)
+    else:
+        raise ValueError(f"Unsupported OCR engine: {engine}")
+
+    if not lines:
+        fallback = "tesseract" if engine != "tesseract" else "indra_ocr"
+        try:
+            lines = _run_tesseract(gray, language) if fallback == "tesseract" else _run_indra(gray)
+        except Exception:
+            pass
+    return lines
 
 
 def detect_language_from_image(gray: np.ndarray) -> str:

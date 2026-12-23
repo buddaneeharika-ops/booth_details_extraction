@@ -126,15 +126,29 @@ class StateConfig:
         return p if p.exists() else None
 
 
-def load_state_config(state_or_path: str) -> StateConfig:
+def load_state_config(state_or_path: str, state_abb: Optional[str] = None) -> StateConfig:
     _load_env_file(PIPELINE_ROOT / ".env")
     candidate = Path(state_or_path)
     if not candidate.is_file():
-        candidate = PIPELINE_ROOT / "configs" / f"{state_or_path.upper()}.json"
+        cfg_dir = PIPELINE_ROOT / "configs"
+        for name in (f"{state_or_path}.json", f"{state_or_path.lower()}.json", f"{state_or_path.upper()}.json"):
+            p = cfg_dir / name
+            if p.is_file():
+                candidate = p
+                break
+        if not candidate.is_file() and cfg_dir.is_dir():
+            target_low = f"{state_or_path.lower()}.json"
+            for p in cfg_dir.glob("*.json"):
+                if p.name.lower() == target_low:
+                    candidate = p
+                    break
     if not candidate.is_file():
         raise FileNotFoundError(f"State config not found: {state_or_path} (checked {candidate})")
 
     data = json.loads(candidate.read_text(encoding="utf-8"))
+    if state_abb:
+        data["state_abb"] = state_abb.strip().upper()
+        data["state_name"] = state_abb.strip().upper()
     required = ["state_abb", "s3_image_prefix", "location_fields"]
     missing = [k for k in required if not data.get(k)]
     if missing:

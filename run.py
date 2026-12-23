@@ -1,4 +1,7 @@
 import argparse
+import contextlib
+import copy
+import csv
 import json
 import os
 import re
@@ -35,6 +38,28 @@ except Exception:
     pass
 
 
+@contextlib.contextmanager
+def _file_lock(lock_path: Path):
+    """Cross-platform advisory file lock for shared storage / multi-process writes."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a+b") as lf:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(lf.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                lf.seek(0)
+                msvcrt.locking(lf.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
+
+
 def _load_progress(cfg: StateConfig) -> Dict:
     if cfg.progress_path.exists():
         try:
@@ -45,14 +70,17 @@ def _load_progress(cfg: StateConfig) -> Dict:
 
 
 def _save_progress(cfg: StateConfig, ac_num: int, stage: str, booths: int, qa_flags: int) -> None:
-    prog = _load_progress(cfg)
-    prog[str(ac_num)] = {
-        "status": "completed" if stage in ("all", "clean") else "ocr_done",
-        "booths": booths,
-        "qa_flags": qa_flags,
-        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-    }
-    cfg.progress_path.write_text(json.dumps(prog, indent=2), encoding="utf-8")
+    with _file_lock(cfg.progress_path.with_suffix(".lock")):
+        prog = _load_progress(cfg)
+        prog[str(ac_num)] = {
+            "status": "completed" if stage in ("all", "clean") else "ocr_done",
+            "booths": booths,
+            "qa_flags": qa_flags,
+            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        tmp = cfg.progress_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(prog, indent=2), encoding="utf-8")
+        tmp.replace(cfg.progress_path)
 
 
 def _raw_ocr_ac_path(cfg: StateConfig, ac_num: int) -> Path:
@@ -89,18 +117,59 @@ def _load_raw_ocr_ac(cfg: StateConfig, ac_num: int) -> List[Dict]:
 _WORKER_CFG: Optional[StateConfig] = None
 
 
-def _init_ocr_worker(state_arg: str) -> None:
+def _init_ocr_worker(config_arg: str, state_abb: Optional[str]) -> None:
     global _WORKER_CFG
     os.environ["INDRA_OCR_THREADS"] = "1"
     for env_k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "ORT_INTRA_OP_NUM_THREADS", "ORT_INTER_OP_NUM_THREADS"):
         os.environ[env_k] = "1"
-    _WORKER_CFG = load_state_config(state_arg)
+    _WORKER_CFG = load_state_config(config_arg, state_abb=state_abb)
 
 
-def _ocr_single_image(args: Tuple[str, int, str]) -> Optional[Dict]:
-    img_str, ac_num, dbg_str = args
-    cfg = _WORKER_CFG
-    assert cfg is not None
+def _merge_page2_fallback(rec: Dict, cfg: StateConfig, ac_num: int, img_stem: str) -> None:
+    """Recover missing PS details or demographics from PDF page 2 without overwriting good page-1 data."""
+    if not rec.get("needs_page2"):
+        return
+    p2 = recover_from_pdf_page2(
+        cfg,
+        ac_num=rec["ac_no"] or ac_num,
+        part_no=rec["part_no"],
+        img_stem=img_stem,
+        need_ps=(not rec.get("ps_address_raw") or not rec.get("ps_name_raw")),
+        need_demog=(rec.get("total_voters", 0) == 0),
+    )
+    if not p2:
+        return
+    if p2.get("ps_address_raw") and not rec.get("ps_address_raw"):
+        rec["ps_name_raw"] = p2.get("ps_name_raw") or rec["ps_name_raw"]
+        rec["ps_address_raw"] = p2["ps_address_raw"]
+        rec["special_status"] = p2.get("special_status", rec["special_status"])
+        rec["auxiliary_booths"] = p2.get("auxiliary_booths", rec["auxiliary_booths"])
+    if p2.get("extra_sec_lines"):
+        rec["sections_raw"].extend(p2["extra_sec_lines"])
+    if "demog" in p2:
+        s0, s1, m, fem, tg, tot = p2["demog"]
+        p1_tot = rec.get("total_voters", 0)
+        p1_bal = (
+            p1_tot > 0
+            and (rec.get("male_voters", 0) + rec.get("female_voters", 0) + rec.get("third_gender_voters", 0) == p1_tot)
+        )
+        p2_bal = tot > 0 and (m + fem + tg == tot)
+        if tot > 0 and (p1_tot == 0 or (p2_bal and not p1_bal)):
+            rec["serial_start"] = s0
+            rec["serial_end"] = s1
+            rec["male_voters"] = m
+            rec["female_voters"] = fem
+            rec["third_gender_voters"] = tg
+            rec["total_voters"] = tot
+
+
+def _ocr_single_image(args: Tuple[str, int, str, str]) -> Optional[Dict]:
+    img_str, ac_num, dbg_str, lang_override = args
+    base_cfg = _WORKER_CFG
+    assert base_cfg is not None
+    cfg = copy.copy(base_cfg)
+    if lang_override:
+        cfg.language = lang_override
     img_path = Path(img_str)
     gray = cv2.imread(img_str, cv2.IMREAD_GRAYSCALE)
     if gray is None:
@@ -108,31 +177,7 @@ def _ocr_single_image(args: Tuple[str, int, str]) -> Optional[Dict]:
     m_fn = re.search(cfg.image_filename_regex, img_path.name, re.I)
     p_hint = int(m_fn.group(2)) if m_fn else 0
     rec = parse_cropped_merged_page(gray, cfg, ac_hint=ac_num, part_hint=p_hint, save_debug_path=(dbg_str or None))
-    if rec.get("needs_page2"):
-        p2 = recover_from_pdf_page2(
-            cfg,
-            ac_num=rec["ac_no"] or ac_num,
-            part_no=rec["part_no"],
-            img_stem=img_path.stem,
-            need_ps=(not rec.get("ps_address_raw") or not rec.get("ps_name_raw")),
-            need_demog=(rec.get("total_voters", 0) == 0),
-        )
-        if p2:
-            if p2.get("ps_address_raw"):
-                rec["ps_name_raw"] = p2.get("ps_name_raw") or rec["ps_name_raw"]
-                rec["ps_address_raw"] = p2["ps_address_raw"]
-                rec["special_status"] = p2.get("special_status", rec["special_status"])
-                rec["auxiliary_booths"] = p2.get("auxiliary_booths", rec["auxiliary_booths"])
-            if p2.get("extra_sec_lines"):
-                rec["sections_raw"].extend(p2["extra_sec_lines"])
-            if "demog" in p2:
-                s0, s1, m, fem, tg, tot = p2["demog"]
-                rec["serial_start"] = s0
-                rec["serial_end"] = s1
-                rec["male_voters"] = m
-                rec["female_voters"] = fem
-                rec["third_gender_voters"] = tg
-                rec["total_voters"] = tot
+    _merge_page2_fallback(rec, cfg, ac_num, img_path.stem)
     return rec
 
 
@@ -150,21 +195,21 @@ def extract_ac_raw(
         print(f"  [AC {ac_num}] No images found.")
         return []
 
-    if cfg.language == "auto":
+    ac_cfg = copy.copy(cfg)
+    if ac_cfg.language == "auto":
         first_gray = cv2.imread(str(img_files[0]), cv2.IMREAD_GRAYSCALE)
         if first_gray is not None:
-            detected = detect_language_from_image(first_gray)
-            cfg.language = detected
-            print(f"  [AC {ac_num}] Auto-detected language: {cfg.language}")
+            ac_cfg.language = detect_language_from_image(first_gray)
+            print(f"  [AC {ac_num}] Auto-detected language: {ac_cfg.language}")
 
-    debug_dir = (cfg.output_dir / "debug_merged" / str(ac_num)) if save_debug_merged else None
+    debug_dir = (ac_cfg.output_dir / "debug_merged" / str(ac_num)) if save_debug_merged else None
     if debug_dir:
         debug_dir.mkdir(parents=True, exist_ok=True)
 
     raw_records: List[Dict] = []
     if executor is not None and ocr_workers > 1:
         tasks = [
-            (str(img_path), ac_num, str(debug_dir / f"{img_path.stem}_merged.jpg") if (debug_dir and idx <= 3) else "")
+            (str(img_path), ac_num, str(debug_dir / f"{img_path.stem}_merged.jpg") if (debug_dir and idx <= 3) else "", ac_cfg.language)
             for idx, img_path in enumerate(img_files, 1)
         ]
         for idx, rec in enumerate(executor.map(_ocr_single_image, tasks, chunksize=8), 1):
@@ -178,36 +223,11 @@ def extract_ac_raw(
         gray = cv2.imread(str(img_path), cv2.IMREAD_GRAYSCALE)
         if gray is None:
             continue
-        m_fn = re.search(cfg.image_filename_regex, img_path.name, re.I)
+        m_fn = re.search(ac_cfg.image_filename_regex, img_path.name, re.I)
         p_hint = int(m_fn.group(2)) if m_fn else 0
         dbg = str(debug_dir / f"{img_path.stem}_merged.jpg") if (debug_dir and idx <= 3) else None
-        rec = parse_cropped_merged_page(gray, cfg, ac_hint=ac_num, part_hint=p_hint, save_debug_path=dbg)
-
-        if rec.get("needs_page2"):
-            p2 = recover_from_pdf_page2(
-                cfg,
-                ac_num=rec["ac_no"] or ac_num,
-                part_no=rec["part_no"],
-                img_stem=img_path.stem,
-                need_ps=(not rec.get("ps_address_raw") or not rec.get("ps_name_raw")),
-                need_demog=(rec.get("total_voters", 0) == 0),
-            )
-            if p2:
-                if p2.get("ps_address_raw"):
-                    rec["ps_name_raw"] = p2.get("ps_name_raw") or rec["ps_name_raw"]
-                    rec["ps_address_raw"] = p2["ps_address_raw"]
-                    rec["special_status"] = p2.get("special_status", rec["special_status"])
-                    rec["auxiliary_booths"] = p2.get("auxiliary_booths", rec["auxiliary_booths"])
-                if p2.get("extra_sec_lines"):
-                    rec["sections_raw"].extend(p2["extra_sec_lines"])
-                if "demog" in p2:
-                    s0, s1, m, fem, tg, tot = p2["demog"]
-                    rec["serial_start"] = s0
-                    rec["serial_end"] = s1
-                    rec["male_voters"] = m
-                    rec["female_voters"] = fem
-                    rec["third_gender_voters"] = tg
-                    rec["total_voters"] = tot
+        rec = parse_cropped_merged_page(gray, ac_cfg, ac_hint=ac_num, part_hint=p_hint, save_debug_path=dbg)
+        _merge_page2_fallback(rec, ac_cfg, ac_num, img_path.stem)
 
         raw_records.append(rec)
         if idx % 50 == 0 or idx == len(img_files):
@@ -278,10 +298,25 @@ def process_ac(
     final_rows = finalize_ac_records(cleaned_records, cfg, eroll_params, budget_tracker=budget_tracker)
 
     qa = run_qa_gate(final_rows, cfg)
-    append_qa_report(qa["flags"], cfg.qa_report_path, ac_num)
+    if eroll_params:
+        found_parts = {int(r.get("Part Number") or 0) for r in final_rows}
+        for pno in sorted(eroll_params.keys()):
+            if pno not in found_parts:
+                qa["flags"].append({
+                    "ac_no": str(ac_num),
+                    "part_no": str(pno),
+                    "check": "MISSING_BOOTH_FROM_OUTPUT",
+                    "detail": f"Part {pno} present in eroll_params but missing from extracted output",
+                })
+        qa["flag_count"] = len(qa["flags"])
+        qa["passed"] = qa["flag_count"] == 0
+
+    with _file_lock(cfg.qa_report_path.with_suffix(".lock")):
+        append_qa_report(qa["flags"], cfg.qa_report_path, ac_num)
     print(f"  [AC {ac_num}] QA Gate: checked={qa['rows_checked']}, flags={qa['flag_count']}")
 
-    write_ac_to_csv(final_rows, cfg, ac_num)
+    with _file_lock(cfg.csv_path.with_suffix(".lock")):
+        write_ac_to_csv(final_rows, cfg, ac_num)
     if update_excel:
         total_rows = rebuild_excel_from_csv(cfg)
         print(f"  [AC {ac_num}] Excel rebuilt ({total_rows} total rows) -> {cfg.xlsx_path.name}")
@@ -291,9 +326,28 @@ def process_ac(
         cleanup_ac_images(cfg, ac_num)
 
 
+def _export_qa_failed_booths(cfg: StateConfig) -> Optional[Path]:
+    """Write a dedicated CSV of all failed/flagged booths from QA report."""
+    if not cfg.qa_report_path.exists():
+        return None
+    with cfg.qa_report_path.open("r", encoding="utf-8") as f:
+        flags = list(csv.DictReader(f))
+    if not flags:
+        return None
+    failed_path = cfg.output_dir / f"{cfg.state_abb}_QA_Failed_Booths.csv"
+    tmp = failed_path.with_suffix(".csv.tmp")
+    with tmp.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["ac_no", "part_no", "check", "detail"])
+        w.writeheader()
+        w.writerows(flags)
+    tmp.replace(failed_path)
+    return failed_path
+
+
 def main():
     parser = argparse.ArgumentParser(description="Unified Config-Driven Booth Details Extraction Pipeline")
-    parser.add_argument("--state", required=True, help="State abbreviation (e.g. TN, MP, LD) or path to JSON config")
+    parser.add_argument("--state", required=True, help="Real state abbreviation (e.g. RJ, MP, WB, KL) or path to JSON config")
+    parser.add_argument("--lang", default=None, help="Language config name (english, hindi, malayalam, bengali, punjabi, oriya)")
     parser.add_argument("--ac", nargs="+", type=int, help="Single AC (--ac 1) or inclusive range (--ac 1 10)")
     parser.add_argument("--stage", choices=["all", "ocr", "clean"], default="all", help="Pipeline stage(s) to execute")
     parser.add_argument("--force", action="store_true", help="Reprocess already completed ACs")
@@ -305,7 +359,8 @@ def main():
     parser.add_argument("--ocr-workers", type=int, default=1, help="Parallel OCR worker processes for stage ocr/all (e.g. 6)")
     args = parser.parse_args()
 
-    cfg = load_state_config(args.state)
+    cfg_target = args.lang or args.state
+    cfg = load_state_config(cfg_target, state_abb=args.state if args.lang else None)
     if args.offline:
         cfg.use_gemini_cleaning = False
     if args.max_budget_usd is not None:
@@ -339,7 +394,11 @@ def main():
 
     ocr_executor: Optional[ProcessPoolExecutor] = None
     if args.stage in ("all", "ocr") and args.ocr_workers > 1:
-        ocr_executor = ProcessPoolExecutor(max_workers=args.ocr_workers, initializer=_init_ocr_worker, initargs=(args.state,))
+        ocr_executor = ProcessPoolExecutor(
+            max_workers=args.ocr_workers,
+            initializer=_init_ocr_worker,
+            initargs=(cfg_target, args.state if args.lang else None),
+        )
 
     try:
         with ThreadPoolExecutor(max_workers=1) as prefetch_pool:
@@ -373,6 +432,12 @@ def main():
                     if cfg.csv_path.exists():
                         rebuild_excel_from_csv(cfg)
                     sys.exit(2)
+                except Exception as exc:
+                    print(f"  [AC {ac} ERROR] Skipping AC {ac} after failure: {type(exc).__name__}: {exc}", flush=True)
+                    continue
+        failed_csv = _export_qa_failed_booths(cfg)
+        if failed_csv:
+            print(f"QA Failed Booths exported -> {failed_csv}")
     finally:
         if ocr_executor is not None:
             ocr_executor.shutdown(wait=True)
